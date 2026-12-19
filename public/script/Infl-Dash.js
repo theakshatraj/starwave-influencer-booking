@@ -1,85 +1,34 @@
 // AngularJS Application
 var app = angular.module('influencerApp', []);
 
-app.controller('InfluencerController', function($scope, $window, $http) {
-    // Retrieve influencer email from local storage
-    $scope.inflEmail = localStorage.getItem('inflEmail') || 'influencer@example.com';
+app.controller('InfluencerController', function($scope, $http) {
+    $scope.inflEmail = window.starwaveUser.email;
     
-    // Initialize influencer name (you can set this from login or localStorage)
-    // This variable is used in the HTML: <h2>Welcome, {{ inflName || 'Influencer' }}!</h2>
-    $scope.inflName = localStorage.getItem('inflName') || 'Influencer';
+    $scope.inflName = 'Influencer';
     
-    // Password update data and state
-    $scope.passwordData = {
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: ''
-    };
-    $scope.updating = false; // State for the password update button loading spinner
-    
-    // Function to update user password
+    $scope.passwordData = { currentPassword: "", newPassword: "", confirmPassword: "" };
+    $scope.updating = false;
+
     $scope.updatePassword = function () {
-        // Basic client-side validation
-        if ($scope.passwordData.newPassword !== $scope.passwordData.confirmPassword) {
-            alert('New Password and Confirm Password do not match. Please try again.');
-            return;
+        const { currentPassword, newPassword, confirmPassword } = $scope.passwordData;
+        if (!currentPassword || newPassword !== confirmPassword || newPassword.length < 12 || new TextEncoder().encode(newPassword).length > 72) {
+            return alert("Enter your current password and a matching new password of at least 12 characters and at most 72 bytes.");
         }
 
-        if ($scope.passwordData.newPassword.length < 6) {
-            alert('New password must be at least 6 characters long.');
-            return;
-        }
-
-        $scope.updating = true; // Show loading spinner
-
-        $http({
-            method: 'GET', // MUST BE GET to match backend
-            url: '/updatePwd',
-            params: { // Data sent as query parameters for GET
-                txtEmail: $scope.inflEmail,
-                oldPwd: $scope.passwordData.currentPassword, // Matches backend 'oldPwd'
-                newPwd: $scope.passwordData.newPassword,     // Matches backend 'newPwd'
-                conPwd: $scope.passwordData.confirmPassword  // Matches backend 'conPwd'
-            }
-        })
-        .then(function (response) {
-            // Backend sends plain text. response.data will be the string.
-            const message = response.data; // e.g., "Password updated successfully."
-
-            // Check specific success/error messages from the backend's plain text response
-            if (message === 'Password updated successfully.') {
-                alert(message);
-                // Clear the password fields
-                $scope.passwordData = {
-                    currentPassword: '',
-                    newPassword: '',
-                    confirmPassword: ''
-                };
-                // Close the modal (make sure jQuery is loaded before this)
-                $('#settingModal').modal('hide');
-            } else {
-                // These are backend validation messages
-                alert(message); // "Password confirmation does not match.", "Invalid ID or password.", "Password update failed."
-            }
-        })
-        .catch(function (error) {
-            // This catch block will primarily hit for network errors or unhandled 500s from the backend.
-            // Backend sends plain text for 500 errors.
-            console.error('Password update error:', error);
-            // Check if error.data exists and is a string for the alert
-            alert('Network error or server unavailable: ' + (error.data || error.statusText || 'Unknown error'));
-        })
-        .finally(function() {
-            $scope.updating = false; // Hide loading spinner regardless of success or failure
-        });
+        $scope.updating = true;
+        $http.post("/updatePwd", { oldPwd: currentPassword, newPwd: newPassword, conPwd: confirmPassword })
+            .then(function () {
+                alert("Password updated. Sign in again with your new password.");
+                window.location.assign("/");
+            })
+            .catch(function (error) {
+                alert(error.data?.message || error.data || "Unable to update your password.");
+            })
+            .finally(function () {
+                $scope.updating = false;
+            });
     };
-    
-    // Function to log out the influencer
-    $scope.logout = function () {
-        localStorage.removeItem('inflEmail');
-        localStorage.removeItem('inflName'); // Also clear the name on logout
-        $window.location.href = 'index.html';
-    };
+
 });
 
 // jQuery for additional functionality (keeping existing jQuery code)

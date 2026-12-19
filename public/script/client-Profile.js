@@ -2,13 +2,19 @@ angular
   .module("clientProfileApp", [])
   .controller("clientProfileCtrl", function ($scope, $http) {
     $scope.client = {
-      emailid: localStorage.getItem("clientEmail") || "client@example.com",
+      emailid: window.starwaveUser.email,
       name: "",
       city: "",
       state: "",
       org: "",
       contact: "",
     };
+
+    if (window.starwaveUser.demo) {
+      $http.get("/client-profile").then((response) => {
+        $scope.client = response.data;
+      });
+    }
 
     $scope.submitForm = function (isValid, actionType) {
       if (!validateContact($scope.client.contact)) {

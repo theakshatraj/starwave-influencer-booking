@@ -3,7 +3,7 @@ var app = angular.module("influencerProfileApp", []);
 app.controller("influencerProfileCtrl", function ($scope, $http) {
   // Initialize influencer data model
   $scope.influencer = {
-    emailid: localStorage.getItem("inflEmail") || "influencer@example.com", // Remove localStorage dependency for artifacts
+    emailid: window.starwaveUser.email,
     name: "",
     gender: "",
     dob: "",
@@ -21,7 +21,17 @@ app.controller("influencerProfileCtrl", function ($scope, $http) {
 
   // Initialize function
   $scope.init = function () {
-    console.log("Influencer profile initialized");
+    if (!window.starwaveUser.demo) return;
+    $http.get(`/profile/${encodeURIComponent(window.starwaveUser.email)}`).then(({ data }) => {
+      const profile = data.data;
+      const [year, month, day] = String(profile.dob || "").slice(0, 10).split("-").map(Number);
+      $scope.influencer = {
+        ...profile,
+        dob: year && month && day ? new Date(year, month - 1, day) : null,
+        field: (profile.field || "").split(",").map((field) => field.trim()).filter(Boolean),
+        pic: profileImageUrl(profile.picpath),
+      };
+    });
   };
 
   /**

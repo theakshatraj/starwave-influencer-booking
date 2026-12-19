@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" ng-app="influencerApp">
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Influencer Dashboard</title>
@@ -35,13 +37,13 @@
                         <a class="nav-link" href="event-manager.html">Events</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#bookingModal">Bookings</a>
+                        <a class="nav-link" href="#" data-bs-toggle="modal" data-demo-write data-bs-target="#bookingModal">Bookings</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#settingModal">Settings</a>
+                        <a class="nav-link" href="#" data-bs-toggle="modal" data-demo-write data-bs-target="#settingModal">Settings</a>
                     </li>
                     <li class="nav-item ms-3">
-                        <a href="#" class="btn btn-outline-light-custom" ng-click="logout()">Logout</a>
+                        <a href="#" class="btn btn-outline-light-custom" data-sign-out>Logout</a>
                     </li>
                 </ul>
             </div>
@@ -58,7 +60,7 @@
                 <p>View and update your personal information and portfolio details.</p>
             </a>
 
-            <a href="#" class="dashboard-card" data-bs-toggle="modal" data-bs-target="#bookingModal">
+            <a href="#" class="dashboard-card" data-bs-toggle="modal" data-demo-write data-bs-target="#bookingModal">
                 <div class="icon"><i class="fas fa-calendar-check"></i></div>
                 <h3>Manage Bookings</h3>
                 <p>Update your availability, post new bookings, and review upcoming campaigns.</p>
@@ -70,7 +72,7 @@
                 <p>Keep track of your scheduled events, campaigns, and collaborations.</p>
             </a>
 
-            <a href="#" class="dashboard-card" data-bs-toggle="modal" data-bs-target="#settingModal">
+            <a href="#" class="dashboard-card" data-bs-toggle="modal" data-demo-write data-bs-target="#settingModal">
                 <div class="icon"><i class="fas fa-cog"></i></div>
                 <h3>Account Settings</h3>
                 <p>Change your password and manage your account preferences securely.</p>

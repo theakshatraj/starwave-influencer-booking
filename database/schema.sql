@@ -1,0 +1,72 @@
+-- Apply to a selected database. Contains table definitions only.
+CREATE TABLE IF NOT EXISTS users (
+  email VARCHAR(100) NOT NULL,
+  pwd VARCHAR(255) DEFAULT NULL,
+  utype VARCHAR(15) DEFAULT NULL,
+  status INT DEFAULT NULL,
+  PRIMARY KEY (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cprofile (
+  emailid VARCHAR(100) NOT NULL,
+  name VARCHAR(50) DEFAULT NULL,
+  city VARCHAR(50) DEFAULT NULL,
+  state VARCHAR(50) DEFAULT NULL,
+  org VARCHAR(200) DEFAULT NULL,
+  mobile VARCHAR(12) DEFAULT NULL,
+  PRIMARY KEY (emailid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS iprofile (
+  emailid VARCHAR(100) NOT NULL,
+  name VARCHAR(50) DEFAULT NULL,
+  gender VARCHAR(10) DEFAULT NULL,
+  dob DATE DEFAULT NULL,
+  address VARCHAR(100) DEFAULT NULL,
+  city VARCHAR(50) DEFAULT NULL,
+  contact VARCHAR(12) DEFAULT NULL,
+  field VARCHAR(500) DEFAULT NULL,
+  insta VARCHAR(100) DEFAULT NULL,
+  youtube VARCHAR(100) DEFAULT NULL,
+  otherinfo VARCHAR(500) DEFAULT NULL,
+  picpath VARCHAR(2048) DEFAULT NULL,
+  PRIMARY KEY (emailid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS events (
+  recordid INT NOT NULL AUTO_INCREMENT,
+  emailid VARCHAR(100) DEFAULT NULL,
+  events VARCHAR(150) DEFAULT NULL,
+  doe DATE DEFAULT NULL,
+  tos TIME DEFAULT NULL,
+  city VARCHAR(100) DEFAULT NULL,
+  venue VARCHAR(255) DEFAULT NULL,
+  PRIMARY KEY (recordid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS savedinfluencers (
+  cemail VARCHAR(100) NOT NULL,
+  iemail VARCHAR(100) NOT NULL,
+  saved_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (cemail, iemail),
+  KEY idx_savedinfluencers_cemail (cemail),
+  KEY idx_savedinfluencers_iemail (iemail),
+  CONSTRAINT savedinfluencers_ibfk_1 FOREIGN KEY (iemail) REFERENCES iprofile (emailid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  email VARCHAR(255) NOT NULL,
+  role VARCHAR(16) NOT NULL,
+  credential CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  expires_at DATETIME NOT NULL,
+  INDEX (expires_at),
+  INDEX (email)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS auth_password_resets (
+  token CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  credential CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  expires_at DATETIME NOT NULL
+) ENGINE=InnoDB;

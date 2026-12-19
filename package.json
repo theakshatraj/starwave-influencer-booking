@@ -4,8 +4,10 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js"
+    "test": "node --test",
+    "start": "node server.js",
+    "db:check": "node database/check.js",
+    "db:seed": "node database/seed.js"
   },
   "keywords": [],
   "author": "",
@@ -15,9 +17,9 @@
     "cloudinary": "^2.7.0",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
-    "express": "^4.21.2",
+    "express": "^4.22.3",
     "express-fileupload": "^1.5.0",
-    "mysql2": "^3.10.2",
-    "nodemailer": "^7.0.3"
+    "mysql2": "^3.27.0",
+    "nodemailer": "^10.6.8"
   }
 }

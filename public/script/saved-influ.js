@@ -1,5 +1,4 @@
 // Global variables
-let clientEmail = localStorage.getItem('clientEmail') || 'demo@client.com'; // Replace with actual logic
 let savedInfluencers = [];
 let currentInfluencerToRemove = null;
 
@@ -8,33 +7,12 @@ document.addEventListener('DOMContentLoaded', function() {
     loadSavedInfluencers();
 });
 
-// Function to get image URL (handles both Cloudinary URLs and fallback)
-function getImageUrl(picData) {
-    // If picData is empty, null, or undefined, return default
-    if (!picData || picData.trim() === '') {
-        return 'https://via.placeholder.com/150x150/6c757d/ffffff?text=No+Image';
-    }
-    
-    // If it's already a full URL (Cloudinary), return as is
-    if (picData.startsWith('http://') || picData.startsWith('https://')) {
-        return picData;
-    }
-    
-    // If it's a local path, construct the full URL
-    if (picData.startsWith('/uploads/') || picData.startsWith('uploads/')) {
-        return picData.startsWith('/') ? picData : `/${picData}`;
-    }
-    
-    // Default fallback
-    return 'https://via.placeholder.com/150x150/6c757d/ffffff?text=No+Image';
-}
-
 // Load saved influencers from API
 async function loadSavedInfluencers() {
     try {
         showLoading(true);
         
-        const response = await fetch(`/api/get-saved-influencers?cemail=${encodeURIComponent(clientEmail)}`);
+        const response = await fetch('/api/get-saved-influencers');
         
         if (!response.ok) {
             throw new Error('Failed to fetch saved influencers');
@@ -99,39 +77,45 @@ function renderInfluencers() {
 }
 
 // Create influencer card element
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+}
+
 function createInfluencerCard(influencer) {
     const card = document.createElement('div');
     card.className = 'influencer-card';
     
-    const imageUrl = getImageUrl(influencer.pic);
+    const imageUrl = profileImageUrl(influencer.pic);
     
     card.innerHTML = `
         <div class="card-header">
             <div class="saved-badge">
                 <i class="bi bi-bookmark-fill me-1"></i>Saved
             </div>
-            <img src="${imageUrl}" 
+            <img src="${escapeHtml(imageUrl)}"
                  class="rounded-circle profile-image" 
-                 alt="${influencer.name}"
-                 onerror="this.src='https://via.placeholder.com/150x150/6c757d/ffffff?text=No+Image'">
+                 alt="${escapeHtml(influencer.name || "Creator")}"
+                 onerror="useDefaultProfileImage(this)">
         </div>
         <div class="card-body">
-            <h5 class="card-title">${influencer.name}</h5>
+            <h5 class="card-title">${escapeHtml(influencer.name || "Creator")}</h5>
             <div class="card-text">
-                <p><strong>Fields:</strong> ${influencer.field}</p>
-                <p><strong>City:</strong> ${influencer.city}</p>
+                <p><strong>Fields:</strong> ${escapeHtml(influencer.field || "Not specified")}</p>
+                <p><strong>City:</strong> ${escapeHtml(influencer.city || "Not specified")}</p>
                 <p><strong>Saved:</strong> ${new Date(influencer.saved_at).toLocaleDateString()}</p>
             </div>
             
             ${(influencer.insta || influencer.youtube) ? `
                 <div class="social-links">
                     ${influencer.insta ? `
-                        <a href="https://instagram.com/${influencer.insta}" target="_blank" class="social-btn instagram">
+                        <a href="https://instagram.com/${escapeHtml(influencer.insta)}" target="_blank" rel="noopener noreferrer" class="social-btn instagram">
                             <i class="bi bi-instagram"></i> Instagram
                         </a>
                     ` : ''}
                     ${influencer.youtube ? `
-                        <a href="https://youtube.com/${influencer.youtube}" target="_blank" class="social-btn youtube">
+                        <a href="https://youtube.com/${escapeHtml(influencer.youtube)}" target="_blank" rel="noopener noreferrer" class="social-btn youtube">
                             <i class="bi bi-youtube"></i> YouTube
                         </a>
                     ` : ''}
@@ -139,15 +123,17 @@ function createInfluencerCard(influencer) {
             ` : ''}
         </div>
         <div class="card-footer">
-            <button class="btn btn-primary-action" onclick="showInfluencerDetails('${influencer.emailid}')">
+            <button class="btn btn-primary-action">
                 <i class="bi bi-eye me-2"></i>More Details
             </button>
-            <button class="btn btn-remove" onclick="confirmRemoveInfluencer('${influencer.emailid}', '${influencer.name}')">
+            <button class="btn btn-remove" data-demo-write>
                 <i class="bi bi-trash me-2"></i>Remove
             </button>
         </div>
     `;
     
+    card.querySelector('.btn-primary-action').addEventListener('click', () => showInfluencerDetails(influencer.emailid));
+    card.querySelector('.btn-remove').addEventListener('click', () => confirmRemoveInfluencer(influencer.emailid, influencer.name));
     return card;
 }
 
@@ -156,26 +142,28 @@ function showInfluencerDetails(emailid) {
     const influencer = savedInfluencers.find(inf => inf.emailid === emailid);
     if (!influencer) return;
     
-    const imageUrl = getImageUrl(influencer.pic);
+    const imageUrl = profileImageUrl(influencer.pic);
     
     // Populate modal
     document.getElementById('modalInfluencerName').textContent = influencer.name;
-    document.getElementById('modalProfileImage').src = imageUrl;
-    document.getElementById('modalProfileImage').alt = influencer.name;
+    const modalImage = document.getElementById('modalProfileImage');
+    modalImage.onerror = () => useDefaultProfileImage(modalImage);
+    modalImage.src = imageUrl;
+    modalImage.alt = influencer.name;
     
     const modalInfo = document.getElementById('modalInfo');
     modalInfo.innerHTML = `
         <div class="row">
             <div class="col-md-6">
-                <p><strong>Gender:</strong> ${influencer.gender || 'Not specified'}</p>
-                <p><strong>Date of Birth:</strong> ${influencer.dob || 'Not specified'}</p>
-                <p><strong>City:</strong> ${influencer.city}</p>
-                <p><strong>Contact:</strong> ${influencer.contact || 'Not specified'}</p>
+                <p><strong>Gender:</strong> ${escapeHtml(influencer.gender || 'Not specified')}</p>
+                <p><strong>Date of Birth:</strong> ${escapeHtml(influencer.dob || 'Not specified')}</p>
+                <p><strong>City:</strong> ${escapeHtml(influencer.city || "Not specified")}</p>
+                <p><strong>Contact:</strong> ${escapeHtml(influencer.contact || 'Not specified')}</p>
             </div>
             <div class="col-md-6">
-                <p><strong>Fields:</strong> ${influencer.field}</p>
-                <p><strong>Address:</strong> ${influencer.address || 'Not specified'}</p>
-                <p><strong>Email:</strong> ${influencer.emailid}</p>
+                <p><strong>Fields:</strong> ${escapeHtml(influencer.field || "Not specified")}</p>
+                <p><strong>Address:</strong> ${escapeHtml(influencer.address || 'Not specified')}</p>
+                <p><strong>Email:</strong> ${escapeHtml(influencer.emailid)}</p>
                 <p><strong>Saved:</strong> ${new Date(influencer.saved_at).toLocaleDateString()}</p>
             </div>
         </div>
@@ -183,12 +171,12 @@ function showInfluencerDetails(emailid) {
         ${(influencer.insta || influencer.youtube) ? `
             <div class="social-links mt-3">
                 ${influencer.insta ? `
-                    <a href="https://instagram.com/${influencer.insta}" target="_blank" class="social-btn instagram">
+                    <a href="https://instagram.com/${escapeHtml(influencer.insta)}" target="_blank" rel="noopener noreferrer" class="social-btn instagram">
                         <i class="bi bi-instagram"></i> Instagram
                     </a>
                 ` : ''}
                 ${influencer.youtube ? `
-                    <a href="https://youtube.com/${influencer.youtube}" target="_blank" class="social-btn youtube">
+                    <a href="https://youtube.com/${escapeHtml(influencer.youtube)}" target="_blank" rel="noopener noreferrer" class="social-btn youtube">
                         <i class="bi bi-youtube"></i> YouTube
                     </a>
                 ` : ''}
@@ -198,7 +186,7 @@ function showInfluencerDetails(emailid) {
         ${influencer.otherinfo ? `
             <div class="bio-section">
                 <h6><i class="bi bi-person-lines-fill me-2"></i>Bio</h6>
-                <p>${influencer.otherinfo}</p>
+                <p>${escapeHtml(influencer.otherinfo)}</p>
             </div>
         ` : ''}
     `;
@@ -232,7 +220,6 @@ document.getElementById('confirmRemoveBtn').addEventListener('click', async func
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                cemail: clientEmail,
                 iemail: currentInfluencerToRemove
             })
         });

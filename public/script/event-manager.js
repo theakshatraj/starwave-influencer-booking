@@ -1,9 +1,8 @@
 var app = angular.module("eventApp", []);
 
 app.controller("eventController", function ($scope, $http, $filter) {
-    // Initialize userEmail from localStorage.
     // Changed to 'influencerEmail' as Event Management is for Influencers.
-    $scope.userEmail = localStorage.getItem("inflEmail") || "influencer@example.com";
+    $scope.userEmail = window.starwaveUser.email;
     $scope.events = [];
     $scope.type = ""; // To store the type of events currently displayed ('upcoming' or 'past')
     $scope.selectedEvent = {}; // Holds data for the update modal
@@ -11,13 +10,7 @@ app.controller("eventController", function ($scope, $http, $filter) {
 
     // Initial fetch of upcoming events when the controller loads
     $scope.init = function() {
-        // You might want to automatically fetch 'upcoming' events on page load
-        // if userEmail is already available.
-        if ($scope.userEmail && $scope.userEmail !== "influencer@example.com") { // Check if it's not the default
-            $scope.fetchEvents('upcoming');
-        } else {
-            showToast('Info', 'Please ensure you are logged in as an influencer to fetch events.', 'info');
-        }
+        $scope.fetchEvents('upcoming');
     };
 
     /**
@@ -25,16 +18,8 @@ app.controller("eventController", function ($scope, $http, $filter) {
      * @param {string} type - 'upcoming' or 'past'
      */
     $scope.fetchEvents = function (type) {
-        if (!$scope.userEmail || $scope.userEmail === "influencer@example.com") {
-            showToast('Error', 'Please enter your email or log in as an influencer to fetch events.', 'error');
-            return;
-        }
-
         $scope.type = type;
-        // Construct URL for backend API to fetch events
-        const url = `/fetch-events?email=${$scope.userEmail}&type=${type}`;
-
-        $http.get(url)
+        $http.get('/fetch-events', { params: { type } })
             .then(function (response) {
                 // Map event dates for proper display in date input fields
                 $scope.events = response.data.map(event => {

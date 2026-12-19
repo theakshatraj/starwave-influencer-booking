@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" ng-app="clientProfileApp">
   <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Client Profile</title>
@@ -136,14 +138,14 @@
             <button
               type="button"
               class="btn-modern btn-submit"
-              ng-click="submitForm(true, 'submit')"
+              data-demo-write ng-click="submitForm(true, 'submit')"
             >
               Submit
             </button>
             <button
               type="button"
               class="btn-modern btn-update"
-              ng-click="submitForm(true, 'update')"
+              data-demo-write ng-click="submitForm(true, 'update')"
             >
               Update
             </button>

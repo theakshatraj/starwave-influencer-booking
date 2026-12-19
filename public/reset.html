@@ -16,7 +16,6 @@
             <div class="card-body">
               <h4 class="mb-3">Reset Password</h4>
               <p class="text-muted">Enter your new password below.</p>
-              <input type="hidden" id="resetToken" />
               <div class="mb-3">
                 <input type="password" id="resetPwd" class="form-control" placeholder="New Password" required />
               </div>
@@ -32,10 +31,10 @@
 
     <script>
       $(function(){
-        const params = new URLSearchParams(window.location.search);
+        const params = new URLSearchParams(window.location.hash.slice(1));
         const token = params.get('token');
         if (!token) { alert('Invalid reset link'); return; }
-        $('#resetToken').val(token);
+        window.history.replaceState(null, '', window.location.pathname);
         $('#resetSubmitBtn').click(function(){
           const pwd = $('#resetPwd').val();
           const cpwd = $('#resetPwdConfirm').val();

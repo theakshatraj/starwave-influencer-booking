@@ -16,7 +16,7 @@ module.controller("myController", function($scope, $http) {
     // Block user
     $scope.blockUser = function(email) {
         let url = "/block-process";
-        $http.get(url, { params: { email: email } }).then(function(response) {
+        $http.post(url, { email }).then(function(response) {
             alert("User blocked successfully!");
             $scope.getAll(); // Refresh user list
         }, function(err) {
@@ -27,7 +27,7 @@ module.controller("myController", function($scope, $http) {
     // Resume user
     $scope.resumeUser = function(email) {
         let url = "/resume-process";
-        $http.get(url, { params: { email: email } }).then(function(response) {
+        $http.post(url, { email }).then(function(response) {
             alert("User resumed successfully!");
             $scope.getAll(); // Refresh user list
         }, function(err) {
@@ -38,7 +38,7 @@ module.controller("myController", function($scope, $http) {
     // Delete user
     $scope.deleteUser = function(email) {
         let url = "/delete-process";
-        $http.get(url, { params: { email: email } }).then(function(response) {
+        $http.post(url, { email }).then(function(response) {
             alert("User deleted successfully!");
             $scope.getAll(); // Refresh user list
         }, function(err) {

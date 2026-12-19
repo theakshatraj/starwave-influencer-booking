@@ -1,130 +1,72 @@
 $(document).ready(function () {
-    // Admin Email Constant (for client-side redirection)
-    const ADMIN_EMAIL = 'aksh.devproj@gmail.com'; // This is actually not directly used in the login logic anymore, but good to keep if used elsewhere.
+    const dashboards = {
+        Admin: "/admin-dash.html",
+        Client: "/client-Dash.html",
+        influencer: "/Infl-Dash.html"
+    };
 
-    // Helper for showing alerts/toasts (if you have one, or just use alert)
-    function showCustomAlert(type, message) {
-        // You can replace this with your actual toast/alert library (e.g., SweetAlert, Toastr)
-        alert(`${type}: ${message}`);
+    function goToDashboard(response) {
+        window.location.assign(dashboards[response.role] || "/");
     }
 
-    // --- Signup Handler (UNCHANGED) ---
+    function showAuthError(response) {
+        alert(response.responseJSON?.message || "Unable to continue. Try again.");
+    }
+
+    $.getJSON("/auth/demo").done(function (config) {
+        if (config.enabled) $("#tryDemo").prop("hidden", false);
+    });
+
+    $("[data-demo-role]").click(function () {
+        const buttons = $("[data-demo-role]").prop("disabled", true);
+        $.post("/auth/demo", { role: this.dataset.demoRole })
+            .done(goToDashboard)
+            .fail(showAuthError)
+            .always(() => buttons.prop("disabled", false));
+    });
+
     $("#signupBtn").click(function () {
         const email = $("#signupEmail").val();
         const pwd = $("#signupPwd").val();
-        const utype = $("#signupRole").val(); // this is the role (client/influencer)
-
-        if (!email || !pwd || !utype) {
-            alert("Please fill all fields.");
-            return;
-        }
-
-        $.get("/signup-process", { txtEmail: email, pwd, combo: utype })
-            .done(function (resp) {
-                alert(resp);
-                if (resp.includes("successfully")) {
-                    $("#signupModal").modal("hide");
-
-                    if (utype === "Client") {
-                        localStorage.setItem("clientEmail", email);
-                        window.location.href = "client-Dash.html";
-                    } else if (utype === "influencer") { // Keep 'influencer' as per your signup form if it's lowercase
-                        localStorage.setItem("inflEmail", email);
-                        window.location.href = "Infl-Dash.html";
-                    }
-                }
-            })
-            .fail(function (err) {
-                alert("Signup failed: " + err.statusText);
-            });
+        const role = $("#signupRole").val();
+        if (!email || !pwd || !role) return alert("Please fill all fields.");
+        $.post("/signup-process", { txtEmail: email, pwd, combo: role })
+            .done(goToDashboard)
+            .fail(showAuthError);
     });
 
-    // --- Login Handler (CORRECTED for all user types) ---
     $("#loginBtn").click(function () {
         const email = $("#loginEmail").val();
         const pwd = $("#loginPwd").val();
-
-        if (!email || !pwd) {
-            showCustomAlert("Error", "Please enter login credentials.");
-            return;
-        }
-
+        if (!email || !pwd) return alert("Please enter your email and password.");
         $.post("/login-process", { txtEmaill: email, txtPwd: pwd })
-            .done(function (resp) {
-                console.log("Login Response from Server:", resp); // Log the raw response
-
-                // Check if the response is an object (expected for admin success/failure)
-                if (typeof resp === 'object' && resp !== null && resp.success !== undefined) {
-                    // This block handles admin login success or explicit server-side JSON errors (e.g., invalid admin password)
-                    if (resp.success) {
-                        localStorage.setItem("adminEmail", resp.email);
-                        localStorage.setItem("userRole", resp.role); // Store the role for admin too
-                        showCustomAlert("Success", resp.message);
-                        window.location.href = "admin-dash.html"; // Redirect to admin dashboard
-                    } else {
-                        showCustomAlert("Error", resp.message || "Admin login failed.");
-                    }
-                }
-                // Check if the response is a string (expected for regular user login/failure messages)
-                else if (typeof resp === 'string') {
-                    // This block handles successful client/influencer login OR specific string error messages
-                    const userType = resp; // "Client", "Influencer", "Invalid ID or password.", "You are blocked."
-
-                    if (userType === "Client") {
-                        localStorage.setItem("clientEmail", email); // Store the email for client
-                        localStorage.setItem("userRole", "Client"); // Store the role
-                        showCustomAlert("Success", "Client login successful!");
-                        window.location.href = "client-Dash.html";
-                    } else if (userType === "influencer") { // Ensure case matches server response
-                        localStorage.setItem("inflEmail", email); // Store the email for influencer
-                        localStorage.setItem("userRole", "Influencer"); // Store the role
-                        showCustomAlert("Success", "Influencer login successful!");
-                        window.location.href = "Infl-Dash.html";
-                    } else if (userType === "Invalid ID or password." || userType === "You are blocked.") {
-                        // Specific error messages from the server for regular users
-                        showCustomAlert("Error", userType); // Display the exact error message
-                    } else {
-                        // Fallback for any other unexpected string response
-                        showCustomAlert("Warning", "Unknown response from server: " + userType);
-                        window.location.href = "index.html"; // Redirect to home or handle otherwise
-                    }
-                }
-                // Fallback for any other unexpected response format
-                else {
-                    showCustomAlert("Error", "An unexpected response format was received.");
-                    console.error("Unexpected login response format:", resp);
-                }
-            })
-            .fail(function (jqXHR) {
-                // This block handles HTTP errors (e.g., 400 Bad Request, 500 Internal Server Error)
-                let errorMessage = "An unknown error occurred.";
-                if (jqXHR.responseJSON && jqXHR.responseJSON.message) {
-                    errorMessage = jqXHR.responseJSON.message;
-                } else if (jqXHR.responseText) {
-                    errorMessage = jqXHR.responseText;
-                } else if (jqXHR.statusText) {
-                    errorMessage = jqXHR.statusText;
-                }
-                showCustomAlert("Error", "Login failed: " + errorMessage);
-                console.error("Login AJAX Error:", jqXHR.status, jqXHR.responseText, jqXHR);
-            });
+            .done(goToDashboard)
+            .fail(showAuthError);
     });
   function renderCreators(creators) {
     const grid = $("#creators-grid");
     grid.empty();
     creators.forEach(function(c) {
-      const item = `
-      <div class="col-lg-3 col-md-4 col-sm-6 creator-item" data-category="${c.category}">
+      const category = typeof c.category === "string" ? c.category : "";
+      const name = c.name || "Creator";
+      const item = $(`
+      <div class="col-lg-3 col-md-4 col-sm-6 creator-item">
         <div class="creator-card">
           <div class="creator-image">
-            <img src="${c.image}" alt="${c.alt || c.name}" class="img-fluid" />
+            <img class="img-fluid" />
           </div>
           <div class="creator-info">
-            <h5 class="creator-name">${c.name}</h5>
-            <span class="creator-category">${c.category.charAt(0).toUpperCase() + c.category.slice(1)}</span>
+            <h5 class="creator-name"></h5>
+            <span class="creator-category"></span>
           </div>
         </div>
-      </div>`;
+      </div>`).attr("data-category", category);
+      item.find(".creator-name").text(name);
+      item.find(".creator-category").text(category.charAt(0).toUpperCase() + category.slice(1));
+      const img = item.find("img")[0];
+      img.onerror = () => useDefaultProfileImage(img);
+      img.alt = c.alt || name;
+      img.src = profileImageUrl(c.image);
       grid.append(item);
     });
   }

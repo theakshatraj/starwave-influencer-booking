@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" ng-app="myModule">
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>User Manager - StarWave Admin</title>
@@ -41,7 +43,7 @@
                         <a class="nav-link" href="admin-all-clients.html"><i class="fas fa-handshake me-1"></i> Client Console</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#" id="adminLogoutBtn"><i class="fas fa-sign-out-alt me-1"></i> Logout</a>
+                        <a class="nav-link" href="#" data-sign-out><i class="fas fa-sign-out-alt me-1"></i> Logout</a>
                     </li>
                 </ul>
             </div>
@@ -99,22 +101,6 @@
         </div>
     </footer>
 
-    <script>
-        // Basic Logout functionality (copied from admin-dashboard.html)
-        $(document).ready(function() {
-            $('#adminLogoutBtn').on('click', function(e) {
-                e.preventDefault();
-                localStorage.removeItem('adminEmail');
-                localStorage.removeItem('userRole');
-                window.location.href = 'index.html';
-            });
-            // Authentication check (uncomment when ready)
-            // const adminEmail = localStorage.getItem('adminEmail');
-            // const userRole = localStorage.getItem('userRole');
-            // if (!adminEmail || userRole !== 'Admin') {
-            //     window.location.href = 'index.html';
-            // }
-        });
-    </script>
+
 </body>
 </html>

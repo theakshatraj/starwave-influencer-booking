@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" ng-app="clientApp">
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Client Dashboard - StarWave</title>
@@ -46,12 +48,12 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#settingsModal">
+                        <a class="nav-link" href="#" data-bs-toggle="modal" data-demo-write data-bs-target="#settingsModal">
                             <i class="fas fa-cog"></i>Settings
                         </a>
                     </li>
                     <li class="nav-item ms-3">
-                        <a class="logout-btn" href="#" ng-click="logout()">
+                        <a class="logout-btn" href="#" data-sign-out>
                             <i class="fas fa-sign-out-alt"></i>Logout
                         </a>
                     </li>

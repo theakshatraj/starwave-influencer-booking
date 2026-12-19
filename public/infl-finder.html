@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" ng-app="myModule">
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Influencer Finder</title>
@@ -14,6 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" xintegrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/angular.js/1.8.3/angular.min.js"></script>
     <!-- Keep the existing script reference for infl-finder.js -->
+    <script src="script/profile-image.js"></script>
     <script src="script/infl-finder.js"></script>
 </head>
 <body ng-controller="myController" ng-init="init()">
@@ -80,7 +83,7 @@
                 <div class="card influencer-card">
                     <div class="card-header">
                         <!-- Fixed image source to handle both Cloudinary URLs and local uploads -->
-                        <img ng-src="{{getImageUrl(influencer.pic)}}" class="rounded-circle profile-image" alt="{{influencer.name}}" onerror="this.src='/uploads/default-profile.jpg'">
+                        <img ng-src="{{getImageUrl(influencer.pic)}}" class="rounded-circle profile-image" alt="{{influencer.name}}" onerror="useDefaultProfileImage(this)">
                     </div>
                     <div class="card-body">
                         <h5 class="card-title">{{influencer.name}}</h5>
@@ -95,7 +98,7 @@
                         </button>
                         <!-- New Save Button in Card Footer -->
                         <!-- The ng-click will call the saveInfluencer function, passing the influencer's emailid and name -->
-                        <button class="btn btn-save" ng-click="saveInfluencer(influencer.emailid, influencer.name)">
+                        <button class="btn btn-save" data-demo-write ng-click="saveInfluencer(influencer.emailid, influencer.name)">
                             <i class="bi bi-bookmark me-2"></i>Save
                         </button>
                     </div>
@@ -127,7 +130,7 @@
                             <!-- Fixed image source in modal too -->
                             <img ng-src="{{getImageUrl(selectedInfluencer.pic)}}" class="rounded-circle modal-profile-image mb-3"
                                 alt="{{selectedInfluencer.name}}"
-                                onerror="this.src='/uploads/default-profile.jpg'">
+                                onerror="useDefaultProfileImage(this)">
                         </div>
                         <div class="col-md-8">
                             <div class="modal-info">
@@ -162,10 +165,10 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-contact" ng-click="contactInfluencer(selectedInfluencer)">
+                <button type="button" class="btn btn-contact" data-demo-write ng-click="contactInfluencer(selectedInfluencer)">
                     <i class="bi bi-envelope me-2"></i>Contact
                 </button>
-                <button type="button" class="btn btn-save" ng-click="saveInfluencer(selectedInfluencer.emailid, selectedInfluencer.name); $hide()">
+                <button type="button" class="btn btn-save" data-demo-write ng-click="saveInfluencer(selectedInfluencer.emailid, selectedInfluencer.name); $hide()">
                     <i class="bi bi-bookmark me-2"></i>Save
                 </button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">

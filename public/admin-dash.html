@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard - StarWave</title>
@@ -36,7 +38,7 @@
                         <a class="nav-link" href="admin-all-clients.html"><i class="fas fa-handshake me-1"></i> Client Console</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#" id="adminLogoutBtn"><i class="fas fa-sign-out-alt me-1"></i> Logout</a>
+                        <a class="nav-link" href="#" data-sign-out><i class="fas fa-sign-out-alt me-1"></i> Logout</a>
                     </li>
                 </ul>
             </div>
@@ -95,29 +97,6 @@
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="script/admin-dash.js"></script>
 
-    <script>
-        // Basic Logout functionality for admin-dash.js
-        $(document).ready(function() {
-            $('#adminLogoutBtn').on('click', function(e) {
-                e.preventDefault();
-                // Clear admin-specific session/local storage data
-                localStorage.removeItem('adminEmail');
-                localStorage.removeItem('userRole'); // If you store general user role
 
-                // Redirect to login page or home page
-                window.location.href = 'index.html'; // Or 'login.html' if you have one
-            });
-
-            // Optional: Check if admin is logged in (client-side protection, backend is paramount)
-            const adminEmail = localStorage.getItem('adminEmail');
-            const userRole = localStorage.getItem('userRole');
-
-            // Uncomment this block when you implement full authentication
-            // if (!adminEmail || userRole !== 'Admin') {
-            //     // Not logged in as admin, redirect away
-            //     window.location.href = 'index.html'; // Or a dedicated unauthorized page
-            // }
-        });
-    </script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" ng-app="eventApp">
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Event Management</title>
@@ -63,12 +65,12 @@
                                 <button
                                     class="btn btn-themed-secondary btn-sm me-2"
                                     data-bs-toggle="modal"
-                                    data-bs-target="#updateEventModal"
+                                    data-demo-write data-bs-target="#updateEventModal"
                                     ng-click="setUpdateEvent(event)"
                                 >
                                     <i class="bi bi-pencil-square"></i> Update
                                 </button>
-                                <button class="btn btn-danger btn-sm" ng-click="deleteEvent(event.recordid)">
+                                <button class="btn btn-danger btn-sm" data-demo-write ng-click="deleteEvent(event.recordid)">
                                     <i class="bi bi-trash"></i> Delete
                                 </button>
                             </td>

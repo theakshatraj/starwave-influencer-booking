@@ -2,6 +2,9 @@
 <html lang="en" ng-app="influencerProfileApp">
 
 <head>
+    <script src="/auth/identity.js"></script>
+    <script src="/script/auth-client.js"></script>
+    <script src="/script/profile-image.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Influencer Profile</title>
@@ -33,7 +36,7 @@
                         <label for="picUpload" class="form-label">Upload Picture</label>
                         <input type="file" class="form-control" id="picUpload" name="picUpload" accept="image/*" onchange="angular.element(this).scope().handleFileChange(this.files)">
                         <div class="mt-2 text-center" id="imagePreview" ng-show="influencer.pic || showPreview">
-                            <img id="preview" class="rounded profile-image-preview" ng-src="{{influencer.pic || ''}}" alt="Profile Picture Preview" onerror="this.src='https://placehold.co/200x200/d3d3d3/555555?text=No+Image';">
+                            <img id="preview" class="rounded profile-image-preview" ng-src="{{influencer.pic || ''}}" alt="Profile Picture Preview" onerror="useDefaultProfileImage(this)">
                         </div>
                     </div>
                 </div>
@@ -106,8 +109,8 @@
                 </div>
                 <div class="row mb-3">
                     <div class="col-md-12 d-flex justify-content-center gap-3">
-                        <button type="button" class="btn btn-themed-primary" ng-click="submitForm('submit')">Submit</button>
-                        <button type="button" class="btn btn-themed-secondary" ng-click="submitForm('update')">Update</button>
+                        <button type="button" class="btn btn-themed-primary" data-demo-write ng-click="submitForm('submit')">Submit</button>
+                        <button type="button" class="btn btn-themed-secondary" data-demo-write ng-click="submitForm('update')">Update</button>
                     </div>
                 </div>
             </form>

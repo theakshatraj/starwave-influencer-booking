@@ -1,8 +1,7 @@
 var module = angular.module("myModule", []);
 
 module.controller("myController", function ($scope, $http) {
-    // Client email, obtained from localStorage or a global variable (e.g., set after login)
-    $scope.clientEmail = localStorage.getItem('clientEmail') || 'dummy_client@example.com';
+    $scope.clientEmail = window.starwaveUser.email;
 
     $scope.cities = [];
     $scope.selectedCategory = '';
@@ -10,20 +9,7 @@ module.controller("myController", function ($scope, $http) {
     $scope.selectedInfluencer = {}; 
     $scope.searchName = ''; 
 
-    // Function to determine the correct image URL
-    $scope.getImageUrl = function(picPath) {
-        if (!picPath) {
-            return '/uploads/default-profile.jpg';
-        }
-        
-        // Check if it's already a full URL (Cloudinary)
-        if (picPath.startsWith('http://') || picPath.startsWith('https://')) {
-            return picPath;
-        }
-        
-        // If it's a relative path, prepend /uploads/
-        return '/uploads/' + picPath;
-    };
+    $scope.getImageUrl = profileImageUrl;
 
     // Initialize and fetch cities based on selected category on load
     $scope.init = function () {
@@ -40,6 +26,7 @@ module.controller("myController", function ($scope, $http) {
                 // Ensure response.data is an array and map it
                 if (Array.isArray(response.data)) {
                     $scope.cities = response.data.map((cityObj) => cityObj.city);
+                    if (!$scope.cities.includes($scope.selectedCity)) $scope.selectedCity = "";
                 } else {
                     console.warn('Backend /update-cities did not return an array:', response.data);
                     $scope.cities = [];
@@ -66,7 +53,6 @@ module.controller("myController", function ($scope, $http) {
                 $scope.influencers = response.data; // Assume backend returns a list of influencer objects
                 
                 $scope.influencers.forEach(function (inf) {
-                    console.log('Image path:', inf.pic); // Debug: check what pic value we're getting
                     inf.isSaved = false; // Default to not saved
                     inf.isSaving = false; // Default to not saving
                 });
@@ -99,7 +85,6 @@ module.controller("myController", function ($scope, $http) {
     };
 
 $scope.contactInfluencer = function (influencer) {
-    const adminEmail = 'aksh.devproj@gmail.com'; // admin email(enter ur email)
     const influencerEmail = influencer.emailid; // Influencer's email from the object
     const influencerName = influencer.name;     // Influencer's name from the object
 
@@ -119,8 +104,7 @@ $scope.contactInfluencer = function (influencer) {
                         `Please let us know your availability for a brief call or if you prefer to communicate via email.\n\n` +
                         `Looking forward to hearing from you soon.\n\n` +
                         `Best regards,\n` +
-                        `The StarWave Team\n` +
-                        `Contact: ${adminEmail}`;
+                        `The StarWave Team`;
 
     const requestData = {
         to: influencerEmail,
@@ -177,7 +161,6 @@ $scope.contactInfluencer = function (influencer) {
         }
 
         const requestData = {
-            cemail: $scope.clientEmail,
             iemail: iemail
         };
 
@@ -212,9 +195,7 @@ $scope.contactInfluencer = function (influencer) {
     $scope.checkSavedStatus = function() {
         if (!$scope.influencers || $scope.influencers.length === 0) return;
 
-        $http.get('/api/get-saved-influencers', {
-            params: { cemail: $scope.clientEmail }
-        })
+        $http.get('/api/get-saved-influencers')
         .then(function(response) {
             if (Array.isArray(response.data)) {
                 const savedEmails = new Set(response.data.map(item => item.emailid)); // Assuming saved list returns emailid

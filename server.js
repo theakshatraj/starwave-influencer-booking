@@ -1,60 +1,65 @@
 const express = require("express");
-const mysql2 = require("mysql2");
-const bodyParser = require("body-parser");
 require("dotenv").config();
-const cors = require("cors");
-const nodemailer = require("nodemailer");
 const fileUploader = require("express-fileupload");
 const path = require("path");
-const fs = require("fs");
 const cloudinary = require("cloudinary").v2;
-const crypto = require("crypto");
+const configureAuth = require("./auth");
+const createMailer = require("./mail");
+const { creatorEmails } = require("./demo");
+const { createPool, databaseError, DatabaseConfigError } = require("./database/connection");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-app.use(express.json()); // Add this line to parse JSON bodies
-
-app.use(cors());
-
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Start the server
-app.listen(PORT, () => {
-  console.log(`Server started on http://localhost:${PORT}`);
-});
+const publicDir = path.join(__dirname, "public");
+for (const folder of ["data", "pics", "script", "styles", "uploads"]) {
+  app.use("/" + folder, express.static(path.join(publicDir, folder), { index: false }));
+}
 
-// Middleware setup
+const mailer = createMailer();
 
-app.use(express.static("public"));
-app.use(express.urlencoded({ extended: true }));
-app.use(fileUploader());
-app.use("/uploads", express.static(path.join(__dirname, "./public/uploads")));
+let mysql;
+try {
+  mysql = createPool();
+} catch (error) {
+  console.error(`Database configuration failed. ${databaseError(error)}`);
+  process.exit(1);
+}
+const db = mysql.promise();
+const { initialize, requireRole, rateLimit } = configureAuth(app, db, mailer.send);
 
-// MySQL configuration
-let dbConfig = process.env.CLOUD_DB;
-  
+const client = requireRole(["Client"]);
+const influencer = requireRole(["influencer"]);
+const admin = requireRole(["Admin"]);
+const uploadProfile = fileUploader({ limits: { fileSize: 5 * 1024 * 1024 }, abortOnLimit: true });
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+for (const page of ["index.html", "reset.html"]) {
+  const routes = page === "index.html" ? ["/", "/index.html"] : "/reset.html";
+  app.get(routes, (req, res) => {
+    res.set("Referrer-Policy", "no-referrer").sendFile(path.join(publicDir, page));
+  });
+}
 
-const transporter = nodemailer.createTransport({
-  service: "gmail", // Use Gmail service
-  auth: {
-    user: process.env.EMAIL_USER, // Your Gmail address from .env
-    pass: process.env.EMAIL_PASS, // Your Gmail App Password from .env
-  },
-});
-
-const mysql = mysql2.createConnection(dbConfig);
-
-mysql.connect((err) => {
-  if (!err) {
-    console.log("Connected to database successfully.");
-  } else {
-    console.error("Database connection error:", err.message);
+const privatePages = {
+  Admin: ["admin-dash.html", "admin-users.html", "admin-all-influ.html", "admin-all-clients.html"],
+  Client: ["client-Dash.html", "client-Profile.html", "infl-finder.html", "saved-influ.html"],
+  influencer: ["Infl-Dash.html", "Infl-Profile.html", "event-manager.html"],
+};
+const pageAliases = {
+  "admin-dash.html": ["/admin-dashboard", "/admin-dashboard.html"],
+  "Infl-Dash.html": ["/influencer-dashboard"],
+  "infl-finder.html": ["/infl-finder"],
+};
+for (const [role, pages] of Object.entries(privatePages)) {
+  for (const page of pages) {
+    app.get(["/" + page, ...(pageAliases[page] || [])], requireRole([role], { page: true }), (req, res) => {
+      res.sendFile(path.join(publicDir, page));
+    });
   }
-});
+}
 
 // Configure Cloudinary
 cloudinary.config({
@@ -63,158 +68,13 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-mysql.query(
-  `CREATE TABLE IF NOT EXISTS password_resets (
-    email VARCHAR(255) NOT NULL,
-    token VARCHAR(255) NOT NULL,
-    expires_at DATETIME NOT NULL,
-    PRIMARY KEY (token)
-  )`,
-  (err) => {
-    if (err) {
-      console.error("Failed to ensure password_resets table:", err.message);
-    }
-  }
-);
+app.post("/profile-submit", influencer, uploadProfile, (req, res, next) => {
+  req.body.emailid = req.user.email;
+  next();
+}, async (req, res) => {
 
-// Google auth removed
 
-// Routes
 
-// Home route
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
-});
-
-// Google auth endpoints removed
-
-app.post("/auth/forgot-password", (req, res) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ status: "error", message: "Email is required." });
-  mysql.query("SELECT * FROM users WHERE email = ?", [email], (err, result) => {
-    if (err) return res.status(500).json({ status: "error", message: err.message });
-    if (result.length === 0) return res.status(404).json({ status: "error", message: "User not found." });
-    const token = crypto.randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-    mysql.query(
-      "INSERT INTO password_resets (email, token, expires_at) VALUES (?, ?, ?)",
-      [email, token, expiresAt],
-      async (insErr) => {
-        if (insErr) return res.status(500).json({ status: "error", message: insErr.message });
-        const resetLink = `${req.protocol}://${req.get("host")}/reset.html?token=${token}`;
-        try {
-          await transporter.sendMail({
-            from: process.env.EMAIL_USER,
-            to: email,
-            subject: "Reset your StarWave password",
-            text: `Click the link to reset your password: ${resetLink}`,
-          });
-          res.json({ status: "success", message: "Reset link sent to email." });
-        } catch (mailErr) {
-          res.status(500).json({ status: "error", message: mailErr.message });
-        }
-      }
-    );
-  });
-});
-
-app.post("/auth/reset-password", (req, res) => {
-  const { token, newPwd } = req.body;
-  if (!token || !newPwd) return res.status(400).json({ status: "error", message: "Token and new password are required." });
-  mysql.query(
-    "SELECT * FROM password_resets WHERE token = ? AND expires_at > NOW()",
-    [token],
-    (err, result) => {
-      if (err) return res.status(500).json({ status: "error", message: err.message });
-      if (result.length === 0) return res.status(400).json({ status: "error", message: "Invalid or expired token." });
-      const email = result[0].email;
-      mysql.query("UPDATE users SET pwd = ? WHERE email = ?", [newPwd, email], (updErr) => {
-        if (updErr) return res.status(500).json({ status: "error", message: updErr.message });
-        mysql.query("DELETE FROM password_resets WHERE token = ?", [token], () => {
-          return res.json({ status: "success", message: "Password reset successful." });
-        });
-      });
-    }
-  );
-});
-
-// Signup process
-app.get("/signup-process", (req, res) => {
-  const { txtEmail, pwd, combo: utype } = req.query;
-
-  const query =
-    "INSERT INTO users (email, pwd, utype, status) VALUES (?, ?, ?, 1)";
-  mysql.query(query, [txtEmail, pwd, utype], (err) => {
-    if (err) {
-      res.status(500).send(err.message);
-    } else {
-      res.send("Signed up successfully!");
-    }
-  });
-});
-
-// Login process
-app.post("/login-process", (req, res) => {
-  const { txtEmaill: email, txtPwd: pwd } = req.body;
-
-  if (!email || !pwd) {
-    return res
-      .status(400)
-      .json({ success: false, message: "Email and password are required." });
-  }
-
-  // --- Admin Login Logic ---
-  if (email === ADMIN_EMAIL) {
-    if (pwd === ADMIN_PASSWORD) {
-      console.log(`Admin user ${email} logged in.`);
-      return res.status(200).json({
-        success: true,
-        message: "Admin login successful!",
-        email: email,
-        role: "Admin",
-      });
-    } else {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid admin password." });
-    }
-  }
-
-  const query = "SELECT * FROM users WHERE email = ? AND pwd = ?";
-  mysql.query(query, [email, pwd], (err, result) => {
-    if (err) {
-      res.status(500).send(err.message);
-    } else if (result.length === 0) {
-      res.send("Invalid ID or password.");
-    } else if (result[0].status === 1) {
-      const userType = result[0].utype;
-      if (userType === "Client") {
-        res.send("Client");
-      } else if (userType === "influencer") {
-        // Normalize to "Influencer"
-        res.send("influencer");
-      } else {
-        // Handle any other unexpected user types, or send as is if they are valid
-        res.send(userType);
-      }
-    } else {
-      res.send("You are blocked.");
-    }
-  });
-});
-
-// Influencer dashboard route
-app.get("/influencer-dashboard", (req, res) => {
-  res.sendFile(path.join(__dirname, "public/Infl-Dash.html"));
-});
-
-// Profile submission
-// Fixed server routes for profile submission and update
-
-app.post("/profile-submit", async (req, res) => {
-  console.log("Profile submit endpoint hit");
-  console.log("Files:", req.files);
-  console.log("Body:", req.body);
 
   // Check if file was uploaded
   if (!req.files || !req.files.picUpload) {
@@ -282,10 +142,10 @@ app.post("/profile-submit", async (req, res) => {
     const checkQuery = "SELECT emailid FROM iprofile WHERE emailid = ?";
     mysql.query(checkQuery, [emailid], (checkErr, checkResult) => {
       if (checkErr) {
-        console.error("Database check error:", checkErr);
+        console.error("Database check error:", databaseError(checkErr));
         return res.status(500).json({ 
           status: "error", 
-          message: "Database error: " + checkErr.message 
+          message: databaseError(checkErr)
         });
       }
 
@@ -319,14 +179,13 @@ app.post("/profile-submit", async (req, res) => {
 
       mysql.query(insertQuery, values, (insertErr, insertResult) => {
         if (insertErr) {
-          console.error("Database insert error:", insertErr);
+          console.error("Database insert error:", databaseError(insertErr));
           return res.status(500).json({ 
             status: "error", 
-            message: "Database error: " + insertErr.message 
+            message: databaseError(insertErr)
           });
         }
 
-        console.log("Profile created successfully for:", emailid);
         res.json({
           status: "success",
           message: "Profile created successfully!",
@@ -336,19 +195,22 @@ app.post("/profile-submit", async (req, res) => {
     });
 
   } catch (cloudinaryErr) {
-    console.error("Cloudinary upload failed:", cloudinaryErr);
+    console.error("Cloudinary upload failed:", cloudinaryErr.name || "UploadError");
     return res.status(500).json({ 
       status: "error", 
-      message: "Image upload failed: " + cloudinaryErr.message 
+      message: "Image upload failed."
     });
   }
 });
 
 // Fixed profile update route
-app.post("/profile-update", async (req, res) => {
-  console.log("Profile update endpoint hit");
-  console.log("Files:", req.files);
-  console.log("Body:", req.body);
+app.post("/profile-update", influencer, uploadProfile, (req, res, next) => {
+  req.body.emailid = req.user.email;
+  next();
+}, async (req, res) => {
+
+
+
 
   const { emailid } = req.body;
 
@@ -449,10 +311,10 @@ app.post("/profile-update", async (req, res) => {
       const checkQuery = "SELECT emailid FROM iprofile WHERE emailid = ?";
       mysql.query(checkQuery, [emailid], (checkErr, checkResult) => {
         if (checkErr) {
-          console.error("Database check error:", checkErr);
+          console.error("Database check error:", databaseError(checkErr));
           return res.status(500).json({ 
             status: "error", 
-            message: "Database error: " + checkErr.message 
+            message: databaseError(checkErr)
           });
         }
 
@@ -467,19 +329,17 @@ app.post("/profile-update", async (req, res) => {
         const updateQuery = `UPDATE iprofile SET ${fieldsToUpdate.join(", ")} WHERE emailid = ?`;
         params.push(emailid);
 
-        console.log("Update Query:", updateQuery);
-        console.log("Parameters:", params);
+
 
         mysql.query(updateQuery, params, (updateErr, result) => {
           if (updateErr) {
-            console.error("Database update error:", updateErr);
+            console.error("Database update error:", databaseError(updateErr));
             return res.status(500).json({ 
               status: "error", 
-              message: "Database error: " + updateErr.message 
+              message: databaseError(updateErr)
             });
           }
 
-          console.log("Profile updated successfully for:", emailid);
           res.json({
             status: "success",
             message: "Profile updated successfully!",
@@ -489,10 +349,10 @@ app.post("/profile-update", async (req, res) => {
       });
 
     } catch (error) {
-      console.error("Update error:", error);
+      console.error("Profile update failed:", error.name || "UpdateError");
       return res.status(500).json({ 
         status: "error", 
-        message: "Update failed: " + error.message 
+        message: "Profile update failed."
       });
     }
   };
@@ -532,10 +392,10 @@ app.post("/profile-update", async (req, res) => {
       await performUpdate();
       
     } catch (cloudinaryErr) {
-      console.error("Cloudinary upload failed:", cloudinaryErr);
+      console.error("Cloudinary upload failed:", cloudinaryErr.name || "UploadError");
       return res.status(500).json({ 
         status: "error", 
-        message: "Image upload failed: " + cloudinaryErr.message 
+        message: "Image upload failed."
       });
     }
   } else {
@@ -545,7 +405,7 @@ app.post("/profile-update", async (req, res) => {
 });
 
 // Optional: Add a route to get profile data
-app.get("/profile/:emailid", (req, res) => {
+app.get("/profile/:emailid", requireRole(["influencer"], { owner: (req) => req.params.emailid }), (req, res) => {
   const { emailid } = req.params;
   
   if (!emailid) {
@@ -559,10 +419,10 @@ app.get("/profile/:emailid", (req, res) => {
   
   mysql.query(query, [emailid], (err, result) => {
     if (err) {
-      console.error("Database error:", err);
+      console.error("Database error:", databaseError(err));
       return res.status(500).json({ 
         status: "error", 
-        message: "Database error: " + err.message 
+        message: databaseError(err)
       });
     }
 
@@ -579,9 +439,22 @@ app.get("/profile/:emailid", (req, res) => {
     });
   });
 });
+app.get("/client-profile", client, (req, res) => {
+  mysql.query(
+    "SELECT emailid, name, city, state, org, mobile AS contact FROM cprofile WHERE emailid = ?",
+    [req.user.email],
+    (err, [profile] = []) => {
+      if (err) return res.status(500).json({ message: databaseError(err) });
+      if (!profile) return res.status(404).json({ message: "Profile not found." });
+      res.json(profile);
+    }
+  );
+});
+
 // Client Profile Submit
-app.post("/client-profile-submit", (req, res) => {
-  const { emailid, name, city, state, org, contact } = req.body;
+app.post("/client-profile-submit", client, (req, res) => {
+  const { name, city, state, org, contact } = req.body;
+  const emailid = req.user.email;
 
   const query = `
         INSERT INTO cprofile (emailid, name, city, state, org, mobile)
@@ -590,7 +463,7 @@ app.post("/client-profile-submit", (req, res) => {
 
   mysql.query(query, [emailid, name, city, state, org, contact], (err) => {
     if (err)
-      return res.status(500).json({ status: "error", message: err.message });
+      return res.status(500).json({ status: "error", message: databaseError(err) });
     res.json({
       status: "success",
       message: "Client profile created successfully!",
@@ -599,8 +472,9 @@ app.post("/client-profile-submit", (req, res) => {
 });
 
 // Client Profile Update
-app.post("/client-profile-update", (req, res) => {
-  const { emailid, name, city, state, org, contact } = req.body;
+app.post("/client-profile-update", client, (req, res) => {
+  const { name, city, state, org, contact } = req.body;
+  const emailid = req.user.email;
 
   const query = `
         UPDATE cprofile 
@@ -612,7 +486,7 @@ app.post("/client-profile-update", (req, res) => {
 
   mysql.query(query, params, (err) => {
     if (err)
-      return res.status(500).json({ status: "error", message: err.message });
+      return res.status(500).json({ status: "error", message: databaseError(err) });
     res.json({
       status: "success",
       message: "Client profile updated successfully!",
@@ -620,8 +494,9 @@ app.post("/client-profile-update", (req, res) => {
   });
 });
 
-app.post("/event-submit", (req, res) => {
-  const { email, eventTitle, eventDate, eventTime, city, venue } = req.body;
+app.post("/event-submit", influencer, (req, res) => {
+  const { eventTitle, eventDate, eventTime, city, venue } = req.body;
+  const email = req.user.email;
 
   // Validate required fields
   if (!email || !eventTitle || !eventDate || !eventTime || !city || !venue) {
@@ -639,7 +514,7 @@ app.post("/event-submit", (req, res) => {
     [email, eventTitle, eventDate, eventTime, city, venue],
     (err) => {
       if (err) {
-        res.status(500).send(err.message);
+        res.status(500).send(databaseError(err));
       } else {
         res.send("Event posted successfully!");
       }
@@ -648,8 +523,9 @@ app.post("/event-submit", (req, res) => {
 });
 
 // Fetch events
-app.get("/fetch-events", (req, res) => {
-  const { email, type } = req.query;
+app.get("/fetch-events", influencer, (req, res) => {
+  const { type } = req.query;
+  const email = req.user.email;
 
   const query =
     type === "upcoming"
@@ -666,24 +542,21 @@ app.get("/fetch-events", (req, res) => {
 });
 
 // Delete event
-app.delete("/delete-event", (req, res) => {
+app.delete("/delete-event", influencer, (req, res) => {
   const { recordid } = req.query;
   if (!recordid) {
     return res.status(400).send("Event ID is required.");
   }
 
-  // Soft delete (keep data but mark as inactive)
-  const query = "DELETE FROM events WHERE recordid = ?";
-  mysql.query(query, [recordid], (err) => {
-    if (err) {
-      res.status(500).send("Error deleting event.");
-    } else {
-      res.send("Event deleted successfully.");
-    }
+  const query = "DELETE FROM events WHERE recordid = ? AND emailid = ?";
+  mysql.query(query, [recordid, req.user.email], (err, result) => {
+    if (err) return res.status(500).send("Error deleting event.");
+    if (!result.affectedRows) return res.status(404).send("Event not found.");
+    res.send("Event deleted successfully.");
   });
 });
 
-app.put("/update-event", (req, res) => {
+app.put("/update-event", influencer, (req, res) => {
   const { recordid, events, doe, tos, venue, city } = req.body;
 
   if (!recordid) {
@@ -723,13 +596,13 @@ app.put("/update-event", (req, res) => {
   const query = `
         UPDATE events
         SET ${fields.join(", ")}
-        WHERE recordid = ?
+        WHERE recordid = ? AND emailid = ?
     `;
-  values.push(recordid);
+  values.push(recordid, req.user.email);
 
   mysql.query(query, values, (err, result) => {
     if (err) {
-      console.error("Database error:", err);
+      console.error("Database error:", databaseError(err));
       return res.status(500).json({ error: "Error updating event." });
     }
 
@@ -741,47 +614,12 @@ app.put("/update-event", (req, res) => {
   });
 });
 
-// Update password
-app.get("/updatePwd", (req, res) => {
-  const { txtEmail: email, oldPwd, newPwd, conPwd } = req.query;
-
-  if (newPwd !== conPwd) {
-    res.send("Password confirmation does not match.");
-    return;
-  }
-
-  const query = "SELECT * FROM users WHERE email = ? AND pwd = ?";
-  mysql.query(query, [email, oldPwd], (err, result) => {
-    if (err) {
-      res.status(500).send(err.message);
-    } else if (result.length === 0) {
-      res.send("Invalid ID or password.");
-    } else {
-      const updateQuery = "UPDATE users SET pwd = ? WHERE email = ?";
-      mysql.query(updateQuery, [newPwd, email], (err, result) => {
-        if (err) {
-          res.status(500).send(err.message);
-        } else if (result.affectedRows === 1) {
-          res.send("Password updated successfully.");
-        } else {
-          res.send("Password update failed.");
-        }
-      });
-    }
-  });
-});
-
-// Admin dashboard route
-app.get("/admin-dashboard", (req, res) => {
-  res.sendFile(path.join(__dirname, "public/admin-dash.html"));
-});
-
 // Fetch all users
-app.get("/fetch-all", (req, res) => {
-  const query = "SELECT * FROM users";
+app.get("/fetch-all", admin, (req, res) => {
+  const query = "SELECT email, utype, status FROM users";
   mysql.query(query, (err, results) => {
     if (err) {
-      res.status(500).send(err.message);
+      res.status(500).send(databaseError(err));
     } else {
       res.json(results);
     }
@@ -789,30 +627,30 @@ app.get("/fetch-all", (req, res) => {
 });
 
 // Fetch influencers
-app.get("/fetch-infl", (req, res) => {
+app.get("/fetch-infl", admin, (req, res) => {
   const query = "SELECT * FROM iprofile";
   mysql.query(query, (err, results) => {
     if (err) {
-      res.status(500).send(err.message);
+      res.status(500).send(databaseError(err));
     } else {
       res.json(results);
     }
   });
 });
 
-app.get("/fetch-clients", (req, res) => {
+app.get("/fetch-clients", admin, (req, res) => {
   const query = "SELECT * FROM cprofile";
   mysql.query(query, (err, results) => {
     if (err) {
-      console.error("Error fetching client data:", err); // Log error for debugging
-      res.status(500).send("Error fetching client data: " + err.message);
+      console.error("Error fetching client data:", databaseError(err));
+      res.status(500).send(databaseError(err));
     } else {
       res.json(results);
     }
   });
 });
 
-app.get("/update-cities", function (req, resp) {
+app.get("/update-cities", client, function (req, resp) {
   let fields = req.query.field;
 
   // normalize to array
@@ -820,19 +658,22 @@ app.get("/update-cities", function (req, resp) {
     fields = fields ? [fields] : [];
   }
 
-  let query = "select distinct city from iprofile";
-  let conditions = [];
-  let params = [];
+  let query = "SELECT DISTINCT city FROM iprofile WHERE city IS NOT NULL AND city <> ''";
+  const params = [];
+
+  if (req.user.demo) {
+    query += " AND emailid IN (?)";
+    params.push(creatorEmails);
+  }
 
   if (fields.length > 0) {
-    conditions = fields.map((field) => "field like ?");
-    params = fields.map((field) => "%" + field + "%");
-    query += " where " + conditions.join(" or ");
+    query += " AND (" + fields.map(() => "field LIKE ?").join(" OR ") + ")";
+    params.push(...fields.map((field) => "%" + field + "%"));
   }
 
   mysql.query(query, params, function (err, resultJsonAry) {
     if (err != null) {
-      resp.send(err.message);
+      resp.send(databaseError(err));
       return;
     } else {
       resp.send(resultJsonAry);
@@ -840,8 +681,8 @@ app.get("/update-cities", function (req, resp) {
   });
 });
 
-app.get("/api/client/dashboard-metrics", (req, res) => {
-  const clientEmail = req.query.clientEmail;
+app.get("/api/client/dashboard-metrics", client, (req, res) => {
+  const clientEmail = req.user.email;
 
   if (!clientEmail) {
     return res
@@ -853,12 +694,14 @@ app.get("/api/client/dashboard-metrics", (req, res) => {
   const query = `
         SELECT
             (SELECT name FROM cprofile WHERE emailid = ?) AS clientName,
-            (SELECT COUNT(*) FROM savedinfluencers WHERE cemail = ?) AS savedInfluencerCount
+            (SELECT COUNT(*) FROM savedinfluencers WHERE cemail = ?${req.user.demo ? " AND iemail IN (?)" : ""}) AS savedInfluencerCount
     `;
 
-  mysql.query(query, [clientEmail, clientEmail], (err, results) => {
+  const params = [clientEmail, clientEmail];
+  if (req.user.demo) params.push(creatorEmails);
+  mysql.query(query, params, (err, results) => {
     if (err) {
-      console.error("Error fetching dashboard metrics from DB:", err);
+      console.error("Error fetching dashboard metrics from DB:", databaseError(err));
       return res.status(500).json({
         status: "error",
         message: "Internal server error: Could not fetch dashboard metrics.",
@@ -882,17 +725,16 @@ app.get("/api/client/dashboard-metrics", (req, res) => {
   });
 });
 
-app.get("/infl-finder", function (req, resp) {
-  let path = __dirname + "/public/infl-finder.html";
-  resp.sendFile(path);
-});
-
-// Search influencers
-app.get("/search-influencers", (req, res) => {
+app.get("/search-influencers", client, (req, res) => {
   const { category, location, name } = req.query;
 
   let query = "SELECT *, picpath AS pic FROM iprofile WHERE 1=1";
   const params = [];
+
+  if (req.user.demo) {
+    query += " AND emailid IN (?)";
+    params.push(creatorEmails);
+  }
 
   if (category) {
     query += " AND field LIKE ?";
@@ -909,49 +751,54 @@ app.get("/search-influencers", (req, res) => {
 
   mysql.query(query, params, (err, results) => {
     if (err) {
-      res.status(500).send(err.message);
+      res.status(500).send(databaseError(err));
     } else {
       res.json(results);
     }
   });
 });
 
-app.post("/api/send-contact-email", async (req, res) => {
+app.post("/api/send-contact-email", client, rateLimit(10, 15 * 60 * 1000), async (req, res) => {
   const { to, subject, text } = req.body; // 'to' is the influencer's email, 'subject' and 'text' are pre-filled
 
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.error("Email credentials not set in .env");
-    return res
-      .status(500)
-      .json({ message: "Server email configuration error." });
-  }
-  if (!to || !subject || !text) {
+  if (typeof to !== "string" || typeof subject !== "string" || typeof text !== "string" || !to || !subject || !text || subject.length > 200 || text.length > 5000) {
     return res.status(400).json({
       message: "Missing required email fields: to, subject, or text.",
     });
   }
 
   const mailOptions = {
-    from: process.env.EMAIL_USER, // Sender's email (your admin email)
     to: to, // Influencer's email
     subject: subject,
     text: text,
   };
 
   try {
-    await transporter.sendMail(mailOptions);
-    console.log(`Email sent successfully to ${to}`);
+    const [[creator]] = await db.execute(
+      "SELECT emailid FROM iprofile WHERE emailid = ?", [to]
+    );
+    if (!creator) return res.status(404).json({ message: "Creator not found." });
+    if (configureAuth.isDemoEmail(creator.emailid)) {
+      return res.status(200).json({ message: "This demo profile doesn't receive email." });
+    }
+    if (!mailer.configured) {
+      return res.status(503).json({ message: "Email delivery is unavailable." });
+    }
+    mailOptions.to = { address: creator.emailid };
+    await mailer.send(mailOptions);
+
     res.status(200).json({ message: "Email sent successfully!" });
   } catch (error) {
-    console.error("Error sending email:", error);
+    console.error("Contact email delivery failed:", error.code || error.name);
     res
       .status(500)
-      .json({ message: "Failed to send email.", error: error.message });
+      .json({ message: "Failed to send email." });
   }
 });
 
-app.post("/api/save-influencer", (req, res) => {
-  const { cemail, iemail } = req.body;
+app.post("/api/save-influencer", client, (req, res) => {
+  const { iemail } = req.body;
+  const cemail = req.user.email;
 
   // Validate input
   if (!cemail || !iemail) {
@@ -968,7 +815,7 @@ app.post("/api/save-influencer", (req, res) => {
       return res.status(500).json({
         status: "error",
         message: "Database error while checking influencer.",
-        details: err.message,
+        details: databaseError(err),
       });
     }
 
@@ -994,7 +841,7 @@ app.post("/api/save-influencer", (req, res) => {
         return res.status(500).json({
           status: "error",
           message: "Failed to save influencer.",
-          details: err.message,
+          details: databaseError(err),
         });
       }
 
@@ -1007,8 +854,8 @@ app.post("/api/save-influencer", (req, res) => {
 });
 
 // GET /api/get-saved-influencers - Get all saved influencers for a client
-app.get("/api/get-saved-influencers", (req, res) => {
-  const { cemail } = req.query;
+app.get("/api/get-saved-influencers", client, (req, res) => {
+  const cemail = req.user.email;
 
   if (!cemail) {
     return res.status(400).json({
@@ -1035,15 +882,18 @@ app.get("/api/get-saved-influencers", (req, res) => {
         FROM savedinfluencers s
         JOIN iprofile i ON s.iemail = i.emailid
         WHERE s.cemail = ?
+        ${req.user.demo ? "AND s.iemail IN (?)" : ""}
         ORDER BY s.saved_at DESC
     `;
 
-  mysql.query(query, [cemail], (err, results) => {
+  const params = [cemail];
+  if (req.user.demo) params.push(creatorEmails);
+  mysql.query(query, params, (err, results) => {
     if (err) {
       return res.status(500).json({
         status: "error",
         message: "Failed to retrieve saved influencers.",
-        details: err.message,
+        details: databaseError(err),
       });
     }
 
@@ -1052,8 +902,9 @@ app.get("/api/get-saved-influencers", (req, res) => {
 });
 
 // DELETE /api/remove-saved-influencer - Remove a saved influencer
-app.delete("/api/remove-saved-influencer", (req, res) => {
-  const { cemail, iemail } = req.body;
+app.delete("/api/remove-saved-influencer", client, (req, res) => {
+  const { iemail } = req.body;
+  const cemail = req.user.email;
 
   if (!cemail || !iemail) {
     return res.status(400).json({
@@ -1069,7 +920,7 @@ app.delete("/api/remove-saved-influencer", (req, res) => {
       return res.status(500).json({
         status: "error",
         message: "Failed to remove influencer.",
-        details: err.message,
+        details: databaseError(err),
       });
     }
 
@@ -1088,8 +939,10 @@ app.delete("/api/remove-saved-influencer", (req, res) => {
 });
 
 // Additional endpoint to check if an influencer is saved
-app.get("/api/check-saved-influencer", (req, res) => {
-  const { cemail, iemail } = req.query;
+app.get("/api/check-saved-influencer", client, (req, res) => {
+  const { iemail } = req.query;
+  if (req.user.demo && !creatorEmails.includes(iemail)) return res.json({ saved: false });
+  const cemail = req.user.email;
 
   if (!cemail || !iemail) {
     return res.status(400).json({
@@ -1105,7 +958,7 @@ app.get("/api/check-saved-influencer", (req, res) => {
       return res.status(500).json({
         status: "error",
         message: "Database error.",
-        details: err.message,
+        details: databaseError(err),
       });
     }
 
@@ -1115,41 +968,81 @@ app.get("/api/check-saved-influencer", (req, res) => {
   });
 });
 
-// Block user
-app.get("/block-process", (req, res) => {
-  const { email } = req.query;
-  const query = "UPDATE users SET status = 0 WHERE email = ?";
-  mysql.query(query, [email], (err) => {
-    if (err) {
-      res.status(500).send(err.message);
-    } else {
-      res.send("User blocked successfully.");
+for (const [route, query, message] of [
+  ["/block-process", "UPDATE users SET status = 0 WHERE email = ?", "User blocked successfully."],
+  ["/resume-process", "UPDATE users SET status = 1 WHERE email = ?", "User resumed successfully."],
+  ["/delete-process", "DELETE FROM users WHERE email = ?", "User deleted successfully."],
+]) {
+  app.post(route, admin, async (req, res, next) => {
+    const { email } = req.body;
+    if (typeof email !== "string" || !email) return res.status(400).send("Email is required.");
+    let connection;
+    try {
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      const [result] = await connection.execute(query, [email]);
+      if (route !== "/resume-process") {
+        await connection.execute("DELETE FROM auth_sessions WHERE email = ? AND role <> 'Admin'", [email]);
+        await connection.execute("DELETE FROM auth_password_resets WHERE email = ?", [email]);
+      }
+      await connection.commit();
+      if (!result.affectedRows) return res.status(404).send("User not found.");
+      res.send(message);
+    } catch (error) {
+      if (connection) await connection.rollback();
+      next(error);
+    } finally {
+      if (connection) connection.release();
     }
   });
+}
+
+app.get("/healthz", async (req, res) => {
+  try {
+    await db.query({ sql: "SELECT 1", timeout: 3000 });
+    res.sendStatus(200);
+  } catch {
+    res.sendStatus(503);
+  }
 });
 
-// Resume user
-app.get("/resume-process", (req, res) => {
-  const { email } = req.query;
-  const query = "UPDATE users SET status = 1 WHERE email = ?";
-  mysql.query(query, [email], (err) => {
-    if (err) {
-      res.status(500).send(err.message);
-    } else {
-      res.send("User resumed successfully.");
-    }
-  });
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.status >= 400 && error.status < 500) {
+    return res.status(error.status).json({ message: "Invalid request." });
+  }
+  console.error("Request failed:", error.code || error.name);
+  res.status(500).json({ message: "The request could not be completed." });
 });
 
-// Delete user
-app.get("/delete-process", (req, res) => {
-  const { email } = req.query;
-  const query = "DELETE FROM users WHERE email = ?";
-  mysql.query(query, [email], (err) => {
-    if (err) {
-      res.status(500).send(err.message);
-    } else {
-      res.send("User deleted successfully.");
-    }
+let server;
+let shuttingDown = false;
+function shutdown(exitCode) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const deadline = setTimeout(() => process.exit(1), 20000);
+  deadline.unref();
+  const closePool = () => mysql.end((error) => {
+    clearTimeout(deadline);
+    if (error) console.error("Database pool could not close cleanly.");
+    process.exitCode = error ? 1 : exitCode;
   });
+  if (server?.listening) server.close(closePool);
+  else closePool();
+}
+
+process.on("SIGTERM", () => shutdown(0));
+process.on("SIGINT", () => shutdown(0));
+
+initialize().then(() => {
+  if (shuttingDown) return;
+  server = app.listen(PORT, "0.0.0.0", () => console.log(`Server listening on port ${PORT}`));
+  server.on("error", (error) => {
+    console.error(error.code === "EADDRINUSE" ? "HTTP port is already in use." : "HTTP server could not start.");
+    shutdown(1);
+  });
+}).catch((error) => {
+  if (shuttingDown) return;
+  console.error(`Authentication setup failed. ${databaseError(error)}`);
+  shutdown(1);
 });
