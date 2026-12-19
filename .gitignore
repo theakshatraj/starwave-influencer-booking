@@ -12,3 +12,5 @@ yarn-error.log*
 *.env
 *.env.*
 !.env.example
+database/*backup*.sql
+database/*dump*.sql
