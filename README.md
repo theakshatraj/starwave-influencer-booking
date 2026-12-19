@@ -27,27 +27,9 @@ cd starwave
 npm install
 ```
 
-3. Create a `.env` file at the project root with:
-```env
-PORT=3000
-# MySQL connection string
-CLOUD_DB=mysql://USER:PASSWORD@HOST:PORT/DATABASE
+3. Copy `.env.example` to `.env` and fill in your local configuration. Use `CLOUD_DB` for the MySQL connection URL, the `CLOUDINARY_*` values for uploads, and `EMAIL_USER` and `EMAIL_PASS` for the current Gmail sender. Keep populated environment files outside version control.
 
-# Admin login (used by /login-process)
-ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=strong-password
-
-# Cloudinary (used for image uploads)
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-
-# Gmail App Password for Nodemailer
-EMAIL_USER=your@gmail.com
-EMAIL_PASS=your_gmail_app_password
-```
-
-4. Create the MySQL database and tables referenced by the app:
+4. Restore a MySQL backup or provision the database and tables referenced by the app. `database/project.sql` is currently empty:
    - `users` (email, pwd, utype, status)
    - `iprofile` (influencer profile, includes `picpath`)
    - `cprofile` (client profile)
@@ -155,12 +137,14 @@ npm start
 4. **events** - Event listings and management
 5. **savedinfluencers** - Client-influencer connections
 
-## 🔒 Security Notes
+## Deployment
 
-- Environment variables used for sensitive credentials
-- CORS enabled for controlled access
-- Role-based access control (Admin/Client/Influencer)
-- **Note:** For production deployment, implement password hashing with bcryptjs
+The current authentication is suitable only for isolated development. Before public deployment, replace plaintext passwords, add server-side sessions, and enforce roles and record ownership on the server.
+
+1. In the [Aiven Console](https://console.aiven.io/), open the relevant organization, project, and MySQL service. Use the service's **Overview** page for connection details and its CA certificate. Back up any data you need to keep and configure the app to verify the database connection with TLS.
+2. In the [Render Dashboard](https://dashboard.render.com/), use a Node web service with `npm ci` as the build command and `npm start` as the start command. Set configuration in the service's **Environment** tab and let Render supply `PORT`.
+3. Use an HTTPS email API on a free Render web service. The current Gmail SMTP transport requires a paid Render instance because the free tier blocks its outbound SMTP ports.
+4. Smoke-test login, password reset, profile upload, and access controls before enabling production traffic.
 
 ## 📧 Contact
 
